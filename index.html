@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>ระบบอบรมออนไลน์ สพป.มค.๒</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { background-color: #f4f6f9; font-family: 'Sarabun', sans-serif; overflow-x: hidden; }
+    .hidden { display: none !important; }
+    #sidebar { min-width: 250px; max-width: 250px; min-height: 100vh; background: #0d6efd; color: #fff; transition: all 0.3s; }
+    #sidebar .nav-link { color: rgba(255,255,255,0.8); cursor: pointer; padding: 15px 20px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    #sidebar .nav-link:hover, #sidebar .nav-link.active { color: #fff; background: rgba(255,255,255,0.2); font-weight: bold; }
+    #content { width: 100%; padding: 20px; transition: all 0.3s; }
+    .wrapper { display: flex; width: 100%; align-items: stretch; }
+    .auth-card { max-width: 450px; margin: 50px auto; border-top: 5px solid #0d6efd; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+    
+    .cert-preview-box { width: 100%; aspect-ratio: 297 / 210; background-color: #e9ecef; border: 2px dashed #adb5bd; border-radius: 8px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+    .cert-preview-box img { width: 100%; height: 100%; object-fit: fill; position: absolute; z-index: 1; }
+    .cert-preview-box span { z-index: 0; color: #6c757d; font-weight: bold; }
+    
+    .preview-el { position: absolute; z-index: 2; text-align: center; cursor: pointer; user-select: none; border: 1px solid transparent; transition: border 0.1s; white-space: nowrap; line-height: 1.2; text-shadow: 1px 1px 2px rgba(255,255,255,0.5);}
+    .preview-el:hover { border: 1px dashed rgba(0,0,0,0.5); background: rgba(255,255,255,0.3); }
+    .preview-el.active-el { border: 2px dashed #0d6efd; background: rgba(255,255,255,0.7); }
+    
+    .qr-box { background: rgba(255,255,255,0.8); border: 2px dashed #333; display: flex; align-items: center; justify-content: center; flex-direction: column; aspect-ratio: 1 / 1; white-space: normal;}
+    .qr-box.active-el { border-color: #0d6efd; background: rgba(13, 110, 253, 0.1); }
+  </style>
+</head>
+<body>
+
+  <div id="authSection" class="container">
+    <div id="loginBox" class="card auth-card p-4">
+      <h3 class="text-center text-primary fw-bold mb-4">เข้าสู่ระบบ</h3>
+      <form onsubmit="handleLogin(event)">
+        <div class="mb-3"><label>อีเมล</label><input type="email" id="loginEmail" class="form-control" required></div>
+        <div class="mb-3"><label>รหัสผ่าน</label><input type="password" id="loginPwd" class="form-control" required></div>
+        <button type="submit" class="btn btn-primary w-100" id="loginBtn">เข้าสู่ระบบ</button>
+      </form>
+      <div class="d-flex justify-content-between mt-3">
+        <a href="#" onclick="toggleAuth('registerBox')" class="text-decoration-none">สมัครสมาชิกใหม่</a>
+        <a href="#" onclick="toggleAuth('forgotBox')" class="text-decoration-none text-danger">ลืมรหัสผ่าน?</a>
+      </div>
+    </div>
+    <div id="registerBox" class="card auth-card p-4 hidden">
+      <h3 class="text-center text-success fw-bold mb-4">สมัครสมาชิก</h3>
+      <form id="regForm" onsubmit="handleRegister(event)">
+        <div class="row"><div class="col-4 mb-3"><label>คำนำหน้า</label><select id="regPrefix" class="form-select" required><option value="นาย">นาย</option><option value="นาง">นาง</option><option value="นางสาว">นางสาว</option></select></div><div class="col-8 mb-3"><label>ชื่อ-นามสกุล</label><input type="text" id="regName" class="form-control" required></div></div>
+        <div class="mb-3"><label>โรงเรียน</label><input type="text" id="regSchool" class="form-control" required></div>
+        <div class="mb-3"><label>เบอร์โทรศัพท์</label><input type="tel" id="regPhone" class="form-control" required pattern="[0-9]{10}"></div>
+        <div class="mb-3"><label>อีเมล</label><input type="email" id="regEmail" class="form-control" required></div>
+        <div class="mb-4"><label>ตั้งรหัสผ่าน</label><input type="password" id="regPwd" class="form-control" required minlength="6"></div>
+        <button type="submit" class="btn btn-success w-100" id="regBtn">ลงทะเบียน</button>
+      </form>
+      <div class="text-center mt-3"><a href="#" onclick="toggleAuth('loginBox')" class="text-decoration-none">กลับไปเข้าสู่ระบบ</a></div>
+    </div>
+    <div id="forgotBox" class="card auth-card p-4 hidden">
+      <h3 class="text-center text-danger fw-bold mb-4">ลืมรหัสผ่าน</h3>
+      <form onsubmit="handleForgot(event)"><div class="mb-4"><label>ใส่อีเมล</label><input type="email" id="forgotEmail" class="form-control" required></div><button type="submit" class="btn btn-danger w-100" id="forgotBtn">ส่งข้อมูล</button></form>
+      <div class="text-center mt-3"><a href="#" onclick="toggleAuth('loginBox')" class="text-decoration-none">กลับไปเข้าสู่ระบบ</a></div>
+    </div>
+  </div>
+
+  <div id="appWrapper" class="wrapper hidden">
+    <nav id="sidebar">
+      <div class="p-4 text-center border-bottom border-light">
+        <h5 class="fw-bold mb-0">สพป.มค.๒</h5><small id="userRoleBadge" class="badge bg-light text-primary mt-2"></small>
+      </div>
+      <ul class="nav flex-column mt-2">
+        <li class="nav-item"><a class="nav-link active" onclick="loadHomeView()">🏠 หน้าหลัก</a></li>
+        <div id="userMenus" class="hidden">
+          <li class="nav-item"><a class="nav-link" onclick="loadUserCourses()">📚 หลักสูตรที่เปิดรับ</a></li>
+          <li class="nav-item"><a class="nav-link" onclick="loadUserHistory()">🎓 ประวัติ/ห้องอบรม</a></li>
+        </div>
+        <div id="adminMenus" class="hidden">
+          <li class="nav-item"><a class="nav-link" onclick="loadAdminData()">⚙️ จัดการโครงการ</a></li>
+          <li class="nav-item"><a class="nav-link" onclick="loadCertSettings()">🎨 ออกแบบเกียรติบัตร</a></li>
+        </div>
+        <li class="nav-item mt-4"><a class="nav-link text-warning" onclick="logout()">🚪 ออกจากระบบ</a></li>
+      </ul>
+    </nav>
+
+    <div id="content">
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <h3 class="text-primary fw-bold" id="pageTitle">หน้าหลัก</h3><span class="text-muted">ยินดีต้อนรับ, <b id="displayUserName"></b></span>
+      </div>
+
+      <div id="homeView" class="view-section">
+        <div class="card shadow-sm border-0 p-4 text-center mb-4 bg-light">
+          <h3 class="text-primary fw-bold">ยินดีต้อนรับสู่ระบบจัดการอบรมออนไลน์</h3>
+          <p class="text-muted mb-0">ศูนย์กลางการเรียนรู้และการพัฒนาข้าราชการครู สพป.มค.๒</p>
+        </div>
+        <div class="row" id="userHomeDashboard" class="hidden">
+          <div class="col-md-6 mb-4">
+            <div class="card shadow-sm border-0 h-100">
+              <div class="card-header bg-success text-white fw-bold py-3">✅ โครงการที่เข้าร่วมแล้ว</div>
+              <div class="card-body p-0" id="homeEnrolledList"><div class="text-center py-4 text-muted">กำลังโหลดข้อมูล...</div></div>
+            </div>
+          </div>
+          <div class="col-md-6 mb-4">
+            <div class="card shadow-sm border-0 h-100">
+              <div class="card-header bg-primary text-white fw-bold py-3">🎯 โครงการที่เปิดรับสมัคร</div>
+              <div class="card-body p-0" id="homeAvailableList"><div class="text-center py-4 text-muted">กำลังโหลดข้อมูล...</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="coursesView" class="view-section hidden"><div class="row" id="courseListArea"></div></div>
+      <div id="historyView" class="view-section hidden"><div class="card shadow-sm border-0 p-3 table-responsive"><table class="table table-hover align-middle"><thead class="table-light"><tr><th>วันที่สมัคร</th><th>หลักสูตร และ ห้องอบรม</th><th>สถานะ</th><th>เกียรติบัตร</th></tr></thead><tbody id="historyTableBody"></tbody></table></div></div>
+      
+      <div id="adminManageView" class="view-section hidden">
+        <div class="row mb-4">
+          <div class="col-md-4 mb-3">
+            <div class="card text-bg-success shadow-sm h-100">
+              <div class="card-body d-flex flex-column justify-content-center align-items-center">
+                <h5 class="card-title text-center">ยอดลงทะเบียนรวม</h5>
+                <h1 id="totalRegDisplay" class="fw-bold display-4 mt-2">0</h1><span>คน</span>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-8 mb-3">
+            <div class="card shadow-sm h-100 border-0">
+              <div class="card-header bg-white fw-bold text-primary border-bottom-0 pt-3">📊 สัดส่วนผู้ลงทะเบียนแยกตามโรงเรียน</div>
+              <div class="card-body" style="position: relative; height: 250px;"><canvas id="schoolChart"></canvas></div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="d-flex mb-3">
+          <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addCourseModal">+ เพิ่มโครงการใหม่</button>
+        </div>
+
+        <div class="card shadow-sm border-0 table-responsive p-3">
+          <table class="table table-hover align-middle">
+            <thead class="table-light"><tr><th>รหัส</th><th>ข้อมูลโครงการ</th><th>สถานะ</th><th>การจัดการ</th></tr></thead>
+            <tbody id="adminCourseBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="certManageView" class="view-section hidden">
+        <div class="card shadow-sm border-0 table-responsive p-3">
+          <table class="table table-hover align-middle">
+            <thead class="table-light"><tr><th>รหัสโครงการ</th><th>ชื่อหลักสูตร</th><th>สถานะการตั้งค่า</th><th>จัดการ</th></tr></thead>
+            <tbody id="certManageBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="modal fade" id="participantsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header bg-primary text-white">
+          <h5 class="modal-title" id="participantsModalTitle">จัดการรายชื่อผู้เข้าร่วม</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-0">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr><th class="ps-3">ชื่อ-สกุล</th><th>โรงเรียน</th><th>สถานะ</th><th class="pe-3 text-center">จัดการ</th></tr>
+              </thead>
+              <tbody id="participantsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer bg-light"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ปิดหน้าต่าง</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="addCourseModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header bg-primary text-white"><h5 class="modal-title">เพิ่มโครงการ</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <form id="addCourseForm" onsubmit="submitNewCourse(event)">
+            <div class="alert alert-warning py-2 text-center"><small><b>รหัสโครงการ:</b> ระบบจะสร้างให้อัตโนมัติ (10 หลัก)</small></div>
+            <div class="mb-3"><label class="fw-bold">1. ชื่อโครงการ</label><input type="text" id="newCourseName" class="form-control" required></div>
+            <div class="mb-3"><label class="fw-bold">2. วันที่อบรม</label><input type="date" id="newTrainingDate" class="form-control" required></div>
+            <div class="mb-3"><label class="fw-bold">3. ลิ้งเข้าอบรม (URL)</label><input type="url" id="newTrainingLink" class="form-control" required></div>
+            <div class="mb-4"><label class="fw-bold">4. รูปพื้นหลังออนไลน์ (Virtual BG)</label><input type="url" id="newVirtualBg" class="form-control"></div>
+            <button type="submit" class="btn btn-primary w-100 py-2 fw-bold">บันทึกโครงการ</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="editCourseModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header bg-warning text-dark"><h5 class="modal-title fw-bold">✏️ แก้ไขข้อมูลโครงการ</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <form id="editCourseForm" onsubmit="submitEditCourse(event)">
+            <input type="hidden" id="editCourseId">
+            <div class="mb-3"><label class="fw-bold">1. ชื่อโครงการ</label><input type="text" id="editCourseName" class="form-control" required></div>
+            <div class="mb-3"><label class="fw-bold">2. วันที่อบรม</label><input type="date" id="editTrainingDate" class="form-control" required></div>
+            <div class="mb-3"><label class="fw-bold">3. ลิ้งเข้าอบรม (URL)</label><input type="url" id="editTrainingLink" class="form-control" required></div>
+            <div class="mb-4"><label class="fw-bold">4. รูปพื้นหลังออนไลน์ (Virtual BG)</label><input type="url" id="editVirtualBg" class="form-control"></div>
+            <button type="submit" class="btn btn-warning w-100 py-2 fw-bold">บันทึกการแก้ไข</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="certSettingsModal" tabindex="-1">
+    <div class="modal-dialog modal-xl"> 
+      <div class="modal-content">
+        <div class="modal-header bg-secondary text-white"><h5 class="modal-title fw-bold">🎨 ออกแบบเกียรติบัตร</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body bg-light">
+          <div class="row">
+            <div class="col-md-4 mb-3">
+              <form id="certSettingsForm" onsubmit="submitCertSettings(event)">
+                <input type="hidden" id="certCourseId">
+                <div class="mb-2">
+                  <label class="fw-bold text-secondary small">1. อัปโหลดพื้นหลัง (ขนาด A4)</label>
+                  <input type="file" id="certBgFile" class="form-control form-control-sm" accept="image/png, image/jpeg" onchange="handleImagePreview(event)">
+                </div>
+                <div class="row mb-2">
+                  <div class="col-6">
+                    <label class="fw-bold text-secondary small">2. คำนำหน้าเลขที่</label>
+                    <input type="text" id="certPrefix" class="form-control form-control-sm" placeholder="สพป.มค.๒/ว-">
+                  </div>
+                  <div class="col-6">
+                    <label class="fw-bold text-secondary small">3. เลขเริ่มต้น</label>
+                    <input type="number" id="certStartNo" class="form-control form-control-sm" placeholder="1" required>
+                  </div>
+                </div>
+
+                <div id="editorControls" class="p-3 bg-white border border-primary rounded shadow-sm mt-3 hidden">
+                  <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 id="editLabel" class="fw-bold text-primary mb-0">⚙️ กำลังแก้ไข: -</h6>
+                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="resetDefaultConfig()">🔄 คืนค่าพิกัด</button>
+                  </div>
+                  
+                  <label class="small fw-bold">เลื่อนขึ้น-ลง (แกน Y)</label>
+                  <input type="range" class="form-range" id="editY" min="-10" max="100" step="1" oninput="updateActiveElement()">
+                  <label class="small fw-bold mt-2">เลื่อนซ้าย-ขวา (แกน X)</label><small class="text-muted ms-2" id="xHint">(0 = กึ่งกลาง)</small>
+                  <input type="range" class="form-range" id="editX" min="-50" max="100" step="1" oninput="updateActiveElement()">
+                  <div class="row mt-2">
+                    <div class="col-6">
+                      <label class="small fw-bold" id="sizeLabel">ขนาดฟอนต์</label>
+                      <input type="number" class="form-control form-control-sm" id="editSize" min="5" max="100" oninput="updateActiveElement()">
+                    </div>
+                    <div class="col-6">
+                      <label class="small fw-bold" id="colorLabel">สีตัวอักษร</label>
+                      <input type="color" class="form-control form-control-color w-100 p-1" id="editColor" onchange="updateActiveElement()">
+                    </div>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-success w-100 py-2 fw-bold mt-4" id="saveCertBtn">💾 บันทึกการออกแบบ</button>
+              </form>
+            </div>
+            
+            <div class="col-md-8">
+              <div class="alert alert-warning py-1 px-2 text-center small mb-2"><b>คำแนะนำ:</b> (1) กดคืนค่าพิกัดเพื่อให้ข้อความกลับมาตรงกลาง (2) ตั้งแกน X เป็น 0 เสมอเพื่อให้อยู่กึ่งกลางพอดี</div>
+              <div class="cert-preview-box shadow" id="certPreviewContainer">
+                <span id="previewPlaceholder" class="text-muted">ยังไม่ได้เลือกรูปภาพพื้นหลัง</span>
+                <img id="certPreviewImg" src="" class="hidden" alt="Certificate Preview">
+                
+                <div id="el_certNo" class="preview-el fw-bold pe-3 text-start" onclick="selectElement('certNo', 'เลขที่เกียรติบัตร')">เลขที่ [รันอัตโนมัติ]</div>
+                <div id="el_row1" class="preview-el fw-bold" onclick="selectElement('row1', 'แถว 1: ชื่อ-สกุล')">[ดึงชื่อ-นามสกุลอัตโนมัติ]</div>
+                <div id="el_row2" class="preview-el fw-bold" onclick="selectElement('row2', 'แถว 2: โรงเรียน')">[ดึงชื่อโรงเรียนอัตโนมัติ]</div>
+                <div id="el_row3" class="preview-el fw-bold" onclick="selectElement('row3', 'แถว 3: ชื่อโครงการ')">ผ่านการอบรมหลักสูตร: [ชื่อโครงการ]</div>
+                <div id="el_row4" class="preview-el fw-bold" onclick="selectElement('row4', 'แถว 4: วันที่อบรม')">ให้ไว้ ณ วันที่ [ดึงวันที่อัตโนมัติ]</div>
+                
+                <div id="el_qrCode" class="preview-el qr-box" onclick="selectElement('qrCode', 'QR Code ตรวจสอบของแท้')">
+                  <span style="font-size: 24px;">📱</span><small class="fw-bold" style="font-size: 0.7em;">QR CODE</small>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let schoolChartInstance = null;
+    let currentConfig = {};
+    let activeElId = null;
+    let uploadedBgBase64 = null;
+    let uploadedBgMimeType = null;
+    let uploadedBgName = null;
+    let isNewUpload = false;
+    let currentManageCourse = "";
+
+    const DEFAULT_CONFIG = {
+      certNo: { x: 70, y: 5,  size: 14, color: '#000000' },
+      row1:   { x: 0,  y: 40, size: 28, color: '#0d6efd' }, 
+      row2:   { x: 0,  y: 50, size: 20, color: '#000000' }, 
+      row3:   { x: 0,  y: 60, size: 16, color: '#000000' },
+      row4:   { x: 0,  y: 70, size: 16, color: '#000000' },
+      qrCode: { x: 80, y: 70, size: 12, color: '#000000' }
+    };
+
+    function escapeHtml(unsafe) { if(!unsafe) return ""; return String(unsafe).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;"); }
+    function escapeJsStr(str) { return String(str).replace(/'/g, "\\'").replace(/"/g, "&quot;"); }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      if (localStorage.getItem('mkz2_email')) setupDashboard(localStorage.getItem('mkz2_role'), localStorage.getItem('mkz2_name'));
+      window.addEventListener('resize', applyFontScaling);
+    });
+
+    function toggleAuth(boxId) { document.querySelectorAll('.auth-card').forEach(c => c.classList.add('hidden')); document.getElementById(boxId).classList.remove('hidden'); }
+    function handleRegister(e) { e.preventDefault(); const d = { prefix: document.getElementById('regPrefix').value, fullName: document.getElementById('regName').value, school: document.getElementById('regSchool').value, phone: document.getElementById('regPhone').value, email: document.getElementById('regEmail').value, password: document.getElementById('regPwd').value }; google.script.run.withSuccessHandler(r => { if(r.success){ toggleAuth('loginBox'); Swal.fire('สำเร็จ', r.message, 'success'); } else Swal.fire('Error', r.message, 'error'); }).registerMember(d); }
+    function handleLogin(e) { e.preventDefault(); google.script.run.withSuccessHandler(r => { if(r.success){ localStorage.setItem('mkz2_email', r.email); localStorage.setItem('mkz2_name', r.name); localStorage.setItem('mkz2_role', r.role); Swal.fire({icon: 'success', title: 'สำเร็จ', timer:1000, showConfirmButton:false}); setupDashboard(r.role, r.name); } else Swal.fire('ข้อผิดพลาด', r.message, 'error'); }).loginSystem(document.getElementById('loginEmail').value, document.getElementById('loginPwd').value); }
+    function handleForgot(e) { e.preventDefault(); google.script.run.withSuccessHandler(r => { if(r.success) Swal.fire('สำเร็จ', r.message, 'success'); else Swal.fire('Error', r.message, 'error'); }).resetPassword(document.getElementById('forgotEmail').value); }
+    
+    function logout() { 
+      localStorage.clear(); 
+      document.getElementById('appWrapper').classList.add('hidden'); 
+      document.getElementById('authSection').classList.remove('hidden'); 
+      toggleAuth('loginBox'); 
+      document.getElementById('loginEmail').value = '';
+      document.getElementById('loginPwd').value = '';
+      Swal.fire({ icon: 'success', title: 'ออกจากระบบสำเร็จ', timer: 1000, showConfirmButton: false });
+    }
+
+    function setupDashboard(role, name) {
+      document.getElementById('authSection').classList.add('hidden');
+      document.getElementById('appWrapper').classList.remove('hidden');
+      document.getElementById('displayUserName').innerText = name;
+      if(role === 'admin') { 
+        google.script.run.setupDatabase();
+        document.getElementById('userRoleBadge').innerText = 'แอดมิน'; 
+        document.getElementById('adminMenus').classList.remove('hidden'); 
+        document.getElementById('userMenus').classList.add('hidden');
+        loadAdminData(); 
+      } else { 
+        document.getElementById('userRoleBadge').innerText = 'สมาชิก'; 
+        document.getElementById('userMenus').classList.remove('hidden'); 
+        document.getElementById('adminMenus').classList.add('hidden');
+        loadHomeView(); 
+      }
+    }
+
+    function showView(viewId) {
+      document.querySelectorAll('.view-section').forEach(v => v.classList.add('hidden')); document.getElementById(viewId).classList.remove('hidden');
+      document.querySelectorAll('#sidebar .nav-link').forEach(l => l.classList.remove('active')); document.querySelector(`[onclick*="${viewId}"]`)?.classList.add('active');
+      const titles = { 'homeView': 'หน้าหลัก', 'coursesView': 'หลักสูตรที่เปิดรับ', 'historyView': 'ประวัติ/ห้องอบรม', 'adminManageView': 'จัดการโครงการ', 'certManageView': 'ออกแบบเกียรติบัตร' };
+      document.getElementById('pageTitle').innerText = titles[viewId] || 'Dashboard';
+    }
+
+    function loadHomeView() {
+      showView('homeView');
+      if (localStorage.getItem('mkz2_role') === 'user') { document.getElementById('userHomeDashboard').classList.remove('hidden'); loadUserHomeData(); } 
+      else { document.getElementById('userHomeDashboard').classList.add('hidden'); }
+    }
+
+    function loadUserHomeData() {
+      const email = localStorage.getItem('mkz2_email');
+      google.script.run.withSuccessHandler(res => {
+        let enrolledHtml = '';
+        if (res.enrolled.length === 0) { enrolledHtml = '<div class="text-center py-4 text-muted">ยังไม่มีโครงการที่เข้าร่วม</div>'; } 
+        else {
+          enrolledHtml = '<ul class="list-group list-group-flush">';
+          res.enrolled.forEach(c => {
+            let badge = c.status === 'อนุมัติ' ? 'bg-success' : 'bg-warning text-dark';
+            enrolledHtml += `<li class="list-group-item d-flex justify-content-between align-items-center py-3 border-bottom-0 border-top"><span class="text-dark fw-bold">${escapeHtml(c.name)}</span><span class="badge ${badge} rounded-pill">${c.status}</span></li>`;
+          });
+          enrolledHtml += '</ul>';
+        }
+        document.getElementById('homeEnrolledList').innerHTML = enrolledHtml;
+
+        let availableHtml = '';
+        if (res.available.length === 0) { availableHtml = '<div class="text-center py-4 text-muted">ไม่มีโครงการเปิดรับใหม่ในขณะนี้</div>'; } 
+        else {
+          availableHtml = '<ul class="list-group list-group-flush">';
+          res.available.forEach(c => {
+            let btnHtml = c.enrolled 
+              ? `<button class="btn btn-sm btn-secondary fw-bold" disabled>✅ ลงทะเบียนแล้ว</button>` 
+              : `<button class="btn btn-sm btn-outline-primary fw-bold" onclick="enroll('${c.id}')">สมัครด่วน</button>`;
+            availableHtml += `<li class="list-group-item d-flex justify-content-between align-items-center py-3 border-bottom-0 border-top">
+              <div><span class="text-primary fw-bold">${escapeHtml(c.name)}</span><br><small class="text-muted">🗓️ วันที่อบรม: ${c.date}</small></div>
+              ${btnHtml}
+            </li>`;
+          });
+          availableHtml += '</ul>';
+        }
+        document.getElementById('homeAvailableList').innerHTML = availableHtml;
+      }).getUserDashboardData(email);
+    }
+
+    function loadUserCourses() { 
+      showView('coursesView'); 
+      const email = localStorage.getItem('mkz2_email');
+      google.script.run.withSuccessHandler(c => { 
+        const a = document.getElementById('courseListArea'); 
+        a.innerHTML = ''; 
+        if (!c || c.length === 0) { a.innerHTML = '<div class="col-12 text-center py-5 text-muted"><h4>ขณะนี้ยังไม่มีหลักสูตรที่เปิดรับสมัคร</h4></div>'; return; }
+        c.forEach(x => { 
+          const tDate = x.date || "ไม่ระบุวัน"; 
+          let btnHtml = x.enrolled 
+              ? `<button class="btn btn-secondary w-100 fw-bold" disabled>✅ ลงทะเบียนแล้ว</button>` 
+              : `<button class="btn btn-success w-100 fw-bold" onclick="enroll('${x.id}')">ลงทะเบียน</button>`;
+          a.innerHTML += `<div class="col-md-4 mb-4"><div class="card shadow-sm h-100 border-0"><div class="card-body text-center d-flex flex-column justify-content-between"><div><h5 class="text-primary fw-bold mb-2">${escapeHtml(x.name)}</h5><p class="text-muted small mb-3">🗓️ วันที่: ${tDate}</p></div>${btnHtml}</div></div></div>`; 
+        }); 
+      }).withFailureHandler(err => { document.getElementById('courseListArea').innerHTML = `<div class="col-12 text-center py-5 text-danger"><h4>เกิดข้อผิดพลาด: ${err.message}</h4></div>`; }).getActiveCourses(email); 
+    }
+    
+    function enroll(id) { Swal.fire({title: 'ยืนยันการลงทะเบียน?', icon: 'info', showCancelButton: true}).then(r => { if(r.isConfirmed) { Swal.fire({title: 'กำลังประมวลผล...', didOpen: () => Swal.showLoading()}); google.script.run.withSuccessHandler(res => { if(res.success) { Swal.fire('สำเร็จ', res.message, 'success'); loadUserHomeData(); loadUserCourses(); } else { Swal.fire('ข้อผิดพลาด', res.message, 'error'); } }).enrollCourse(id, localStorage.getItem('mkz2_email')); }}); }
+    
+    function loadUserHistory() { 
+      showView('historyView'); 
+      const b = document.getElementById('historyTableBody');
+      b.innerHTML = '<tr><td colspan="4" class="text-center py-4">กำลังโหลดข้อมูล...</td></tr>';
+      google.script.run.withSuccessHandler(h => { 
+        b.innerHTML = ''; 
+        if(!h || h.length === 0) { b.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">คุณยังไม่เคยสมัครหลักสูตรใดๆ</td></tr>'; return; }
+        h.forEach(x => { 
+          const linkBtn = x.link && x.link !== "#" ? `<br><a href="${x.link}" target="_blank" class="text-decoration-none small">🔗 เข้าห้องอบรม</a>` : ``; 
+          const bgBtn = x.bg && x.bg !== "#" ? ` | <a href="${x.bg}" target="_blank" class="text-decoration-none small text-info">🖼️ โหลดพื้นหลัง</a>` : ""; 
+          let isApproved = x.status === 'อนุมัติ';
+          let statusText = isApproved ? '<span class="badge bg-success">ผ่านการอบรม (อนุมัติแล้ว)</span>' : '<span class="badge bg-warning text-dark">สมัครแล้ว (รออนุมัติ)</span>';
+          let certBtn = '';
+          if (isApproved) {
+            if (x.pdfLink) { certBtn = `<a href="${x.pdfLink}" target="_blank" class="btn btn-sm btn-success fw-bold">📥 ดาวน์โหลด</a>`; } 
+            else { certBtn = `<button class="btn btn-sm btn-outline-warning text-dark" disabled>⏳ รอสร้างเกียรติบัตร</button>`; }
+          } else { certBtn = `<button class="btn btn-sm btn-secondary" disabled>⏳ รออนุมัติ</button>`; }
+          b.innerHTML += `<tr><td>${new Date(x.date).toLocaleDateString('th-TH')}</td><td><span class="fw-bold text-primary">${escapeHtml(x.courseName)}</span>${linkBtn}${bgBtn}</td><td>${statusText}</td><td>${certBtn}</td></tr>`; 
+        }); 
+      }).withFailureHandler(err => { b.innerHTML = `<tr><td colspan="4" class="text-center text-danger py-4">เกิดข้อผิดพลาด: ${err.message}</td></tr>`; }).getUserHistory(localStorage.getItem('mkz2_email')); 
+    }
+
+    function loadAdminData() { 
+      showView('adminManageView'); 
+      google.script.run.withSuccessHandler(d => { 
+        document.getElementById('totalRegDisplay').innerText = d.totalRegistered; 
+        const b = document.getElementById('adminCourseBody'); 
+        b.innerHTML = ''; 
+        d.courses.forEach(c => { 
+          const o = c.status==='เปิดรับสมัคร'; 
+          const tDate = c.date || "ไม่ระบุวัน";
+
+          b.innerHTML += `<tr>
+            <td><span class="badge bg-light text-dark border fs-6">${c.id}</span></td>
+            <td><b class="text-primary">${escapeHtml(c.name)}</b><br><small class="text-muted">🗓️ วันที่: ${tDate}</small></td>
+            <td><span class="badge ${o?'bg-success':'bg-secondary'}">${c.status}</span></td>
+            <td>
+              <div class="d-flex flex-column gap-1">
+                <button class="btn btn-sm btn-primary fw-bold" onclick="openParticipantsModal('${escapeJsStr(c.name)}')">👤 ดูรายชื่อ / จัดการรายคน</button>
+                <div class="d-flex gap-1 mt-1">
+                  <button class="btn btn-sm btn-success w-50 fw-bold" onclick="approveUsers('${escapeJsStr(c.name)}')">✅ อนุมัติเหมา</button>
+                  <button class="btn btn-sm btn-warning text-dark w-50 fw-bold" onclick="generateCerts('${escapeJsStr(c.name)}')">📜 สร้างใบ (QR)</button>
+                </div>
+                
+                <button class="btn btn-sm btn-outline-danger fw-bold" onclick="resetCourseCerts('${escapeJsStr(c.name)}')">🔄 ลบไฟล์เดิมทิ้ง (เพื่อสร้างใหม่)</button>
+                
+                <div class="d-flex gap-1 mt-1">
+                  <button class="btn btn-sm btn-outline-secondary w-50 fw-bold" onclick="openEditCourseModal('${c.id}', '${escapeJsStr(c.name)}', '${c.rawDate}', '${c.link}', '${c.bgLink}')">✏️ แก้ไข</button>
+                  <button class="btn btn-sm btn-outline-danger w-50 fw-bold" onclick='deleteCourse("${c.id}")'>🗑️ ลบ</button>
+                </div>
+                
+                <div class="btn-group mt-1">
+                  <button class="btn btn-sm ${o?'btn-danger':'btn-outline-success'}" onclick="changeStatus(${c.row}, '${o?'ปิดรับสมัคร':'เปิดรับสมัคร'}')">${o?'ปิดรับสมัคร':'เปิดรับสมัคร'}</button>
+                  <button class="btn btn-sm btn-info text-white" onclick="downloadExcel('${escapeJsStr(c.name)}')">📥 Excel</button>
+                </div>
+              </div>
+            </td></tr>`; 
+        }); 
+        loadChartData(); 
+      }).getAdminDashboardData(localStorage.getItem('mkz2_email')); 
+    }
+
+    // 🟢 ฟังก์ชันล้างไฟล์เกียรติบัตรเหมาโครงการ
+    function resetCourseCerts(courseName) {
+      Swal.fire({
+        title: 'ยืนยันลบไฟล์เกียรติบัตรเดิม?',
+        text: `คุณกำลังจะ "ลบลิ้งก์ PDF" ของทุกคนในหลักสูตรนี้ เพื่อให้ระบบสามารถกดสร้างเกียรติบัตรด้วยพิกัดใหม่ได้ (ข้อมูลการอนุมัติจะยังอยู่ครบ)`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        confirmButtonText: 'ลบไฟล์เดิมทิ้งเลย'
+      }).then((r) => {
+        if(r.isConfirmed) {
+          Swal.fire({ title: 'กำลังล้างข้อมูล...', didOpen: () => Swal.showLoading() });
+          google.script.run.withSuccessHandler(res => {
+            if(res.success) { Swal.fire('สำเร็จ!', res.message, 'success'); loadAdminData(); } 
+            else { Swal.fire('ข้อผิดพลาด', res.message, 'error'); }
+          }).resetCourseCertificates(courseName);
+        }
+      });
+    }
+    
+    function openEditCourseModal(id, name, rawDate, link, bgLink) {
+      document.getElementById('editCourseId').value = id;
+      document.getElementById('editCourseName').value = name;
+      document.getElementById('editTrainingDate').value = rawDate;
+      document.getElementById('editTrainingLink').value = link;
+      document.getElementById('editVirtualBg').value = bgLink;
+      new bootstrap.Modal(document.getElementById('editCourseModal')).show();
+    }
+
+    function submitEditCourse(e) {
+      e.preventDefault();
+      const d = {
+        courseId: document.getElementById('editCourseId').value,
+        courseName: document.getElementById('editCourseName').value,
+        trainingDate: document.getElementById('editTrainingDate').value,
+        trainingLink: document.getElementById('editTrainingLink').value,
+        virtualBgLink: document.getElementById('editVirtualBg').value
+      };
+      Swal.fire({title: 'กำลังบันทึก...', didOpen:()=>Swal.showLoading()});
+      google.script.run.withSuccessHandler(r => {
+        bootstrap.Modal.getInstance(document.getElementById('editCourseModal')).hide();
+        loadAdminData();
+        if(r.success) Swal.fire('สำเร็จ', r.message, 'success');
+        else Swal.fire('ข้อผิดพลาด', r.message, 'error');
+      }).updateCourseRecord(d, localStorage.getItem('mkz2_email'));
+    }
+
+    function openParticipantsModal(courseName) {
+      currentManageCourse = courseName;
+      document.getElementById('participantsModalTitle').innerText = `รายชื่อผู้เข้าร่วม: ${courseName}`;
+      document.getElementById('participantsTableBody').innerHTML = '<tr><td colspan="4" class="text-center py-4">กำลังโหลด...</td></tr>';
+      new bootstrap.Modal(document.getElementById('participantsModal')).show();
+      loadParticipantsList();
+    }
+
+    function loadParticipantsList() {
+      google.script.run.withSuccessHandler(res => {
+        if(res.success) {
+          const tbody = document.getElementById('participantsTableBody');
+          tbody.innerHTML = '';
+          if(res.data.length === 0) {
+             tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">ยังไม่มีผู้ลงทะเบียนในหลักสูตรนี้</td></tr>';
+             return;
+          }
+          res.data.forEach(p => {
+            let badge = p.status === 'อนุมัติ' ? 'bg-success' : 'bg-warning text-dark';
+            let actionBtn = '';
+            
+            if(p.status === 'รอการอนุมัติ') {
+               actionBtn = `<button class="btn btn-sm btn-success fw-bold w-100" onclick="approveIndividual('${p.id}')">✅ อนุมัติ</button>`;
+            } else {
+               if(p.hasPdf) {
+                  // 🟢 ถ้ามีไฟล์แล้ว โชว์ปุ่มรีเซ็ตรายคน
+                  actionBtn = `<button class="btn btn-sm btn-outline-danger w-100 fw-bold" onclick="resetIndividualCert('${p.id}')">🔄 ลบไฟล์เดิมทำใหม่</button>`;
+               } else {
+                  actionBtn = `<button class="btn btn-sm btn-secondary w-100" disabled>รอสร้างใบ</button>`;
+               }
+            }
+            
+            tbody.innerHTML += `<tr>
+              <td class="ps-3">${escapeHtml(p.name)}</td>
+              <td><small>${escapeHtml(p.school)}</small></td>
+              <td><span class="badge ${badge}">${p.status}</span></td>
+              <td class="pe-3 text-center" style="width: 130px;">${actionBtn}</td>
+            </tr>`;
+          });
+        }
+      }).getParticipantsList(currentManageCourse, localStorage.getItem('mkz2_email'));
+    }
+
+    function approveIndividual(regId) {
+      Swal.fire({ title: 'กำลังอนุมัติ...', didOpen: () => Swal.showLoading() });
+      google.script.run.withSuccessHandler(res => {
+        if(res.success) { Swal.fire({icon: 'success', title: 'สำเร็จ', timer: 1000, showConfirmButton: false}); loadParticipantsList(); } 
+        else { Swal.fire('ข้อผิดพลาด', res.message, 'error'); }
+      }).approveSingleUser(regId);
+    }
+
+    // 🟢 ฟังก์ชันรีเซ็ตรายคน
+    function resetIndividualCert(regId) {
+      Swal.fire({ title: 'กำลังลบไฟล์เดิม...', didOpen: () => Swal.showLoading() });
+      google.script.run.withSuccessHandler(res => {
+        if(res.success) { Swal.fire({icon: 'success', title: 'สำเร็จ', timer: 1000, showConfirmButton: false}); loadParticipantsList(); } 
+        else { Swal.fire('ข้อผิดพลาด', res.message, 'error'); }
+      }).resetIndividualCertificate(regId);
+    }
+
+    function changeStatus(r, s) { Swal.fire({title: 'กำลังอัปเดต...', didOpen: () => Swal.showLoading()}); google.script.run.withSuccessHandler(res => { if (res.success) { loadAdminData(); Swal.close(); } else { Swal.fire('ข้อผิดพลาด', res.message, 'error'); } }).withFailureHandler(err => { Swal.fire('Error', err.message, 'error'); }).toggleCourseStatus(r, s); }
+    function approveUsers(courseName) { Swal.fire({ title: `อนุมัติทั้งหมด?`, text: `ระบบจะอนุมัติให้ครูทุกคนที่ "รอการอนุมัติ" ผ่านการอบรมทันที (แต่ยังไม่สร้างไฟล์ PDF)`, icon: 'question', showCancelButton: true, confirmButtonText: 'ยืนยันเหมาทั้งหมด' }).then((r) => { if (r.isConfirmed) { Swal.fire({ title: 'กำลังอนุมัติ...', didOpen: () => Swal.showLoading() }); google.script.run.withSuccessHandler(res => { if(res.success) { Swal.fire('สำเร็จ!', res.message, 'success'); loadAdminData(); } else { Swal.fire('ข้อผิดพลาด', res.message, 'error'); } }).approveAllUsers(courseName, localStorage.getItem('mkz2_email')); } }); }
+    function generateCerts(courseName) { Swal.fire({ title: `เริ่มสร้างเกียรติบัตร?`, text: `ระบบจะสร้าง PDF และฝัง QR Code ให้กับคนที่อนุมัติแล้วเท่านั้น กรุณารอจนกว่าจะเสร็จสิ้น`, icon: 'info', showCancelButton: true, confirmButtonText: 'เริ่มสร้างเดี๋ยวนี้' }).then((r) => { if (r.isConfirmed) { Swal.fire({ title: 'กำลังประมวลผล...', html: 'กำลังวาดเกียรติบัตร...<br>หากหลุดหรือ Timeout สามารถกดปุ่มเดิมซ้ำเพื่อทำต่อได้ครับ', didOpen: () => Swal.showLoading() }); google.script.run.withSuccessHandler(res => { if(res.success) { Swal.fire('สำเร็จ!', res.message, 'success'); loadAdminData(); } else { Swal.fire('ข้อผิดพลาด', res.message, 'error'); } }).withFailureHandler(err => { Swal.fire('หมดเวลาการรอคอย', 'ระบบของ Google ให้เวลาทำงานจำกัด ให้คุณกดปุ่ม "สร้างเกียรติบัตร" ซ้ำอีกรอบ ระบบจะทำต่อจากคนที่ค้างอยู่ครับ', 'warning'); }).generateCertificates(courseName, localStorage.getItem('mkz2_email')); } }); }
+    function submitNewCourse(e) { e.preventDefault(); const d = {courseName: document.getElementById('newCourseName').value, trainingDate: document.getElementById('newTrainingDate').value, trainingLink: document.getElementById('newTrainingLink').value, virtualBgLink: document.getElementById('newVirtualBg').value}; google.script.run.withSuccessHandler(r => { bootstrap.Modal.getInstance(document.getElementById('addCourseModal')).hide(); loadAdminData(); document.getElementById('addCourseForm').reset(); Swal.fire('สำเร็จ', r.message, 'success'); }).addNewCourse(d, localStorage.getItem('mkz2_email')); }
+    function downloadExcel(n) { Swal.fire({title: 'กำลังโหลด...', didOpen:()=>Swal.showLoading()}); google.script.run.withSuccessHandler(r => { if(r.success && r.data.length>1){ const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(r.data), "Data"); XLSX.writeFile(wb, `รายชื่อ_${n}.xlsx`); Swal.close(); } else Swal.fire('Info', 'ไม่มีข้อมูล', 'info'); }).getCourseRegistrations(n); }
+    function deleteCourse(id) { Swal.fire({ title: 'ยืนยันการลบ?', text: "ลบแล้วกู้คืนไม่ได้!", icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'ลบทิ้ง' }).then((r) => { if (r.isConfirmed) { Swal.fire({ title: 'กำลังลบ...', didOpen: () => Swal.showLoading() }); google.script.run.withSuccessHandler(res => { if(res.success) { loadAdminData(); Swal.fire('ลบสำเร็จ!', res.message, 'success'); } else Swal.fire('ข้อผิดพลาด', res.message, 'error'); }).deleteCourseRecord(id, localStorage.getItem('mkz2_email')); } }); }
+    function loadChartData() { google.script.run.withSuccessHandler(res => { if (res.success) { if (schoolChartInstance) schoolChartInstance.destroy(); schoolChartInstance = new Chart(document.getElementById('schoolChart').getContext('2d'), { type: 'doughnut', data: { labels: res.labels, datasets: [{ data: res.data, backgroundColor: ['#0d6efd','#198754','#ffc107','#dc3545','#0dcaf0','#6c757d','#6610f2','#fd7e14'] }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } } }); } }).getChartData(localStorage.getItem('mkz2_email')); }
+
+    function loadCertSettings() {
+      showView('certManageView');
+      google.script.run.withSuccessHandler(data => {
+        const tbody = document.getElementById('certManageBody'); tbody.innerHTML = '';
+        if(data.courses.length === 0) return tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">ยังไม่มีหลักสูตร</td></tr>';
+        
+        data.courses.forEach(c => {
+          const statusText = c.certBgId ? '<span class="text-success fw-bold">✅ ออกแบบเสร็จแล้ว</span>' : '<span class="text-danger fw-bold">❌ ยังไม่ออกแบบ</span>';
+          tbody.innerHTML += `<tr>
+            <td><span class="badge bg-light text-dark border fs-6">${c.id}</span></td>
+            <td><b class="text-primary">${escapeHtml(c.name)}</b></td>
+            <td>${statusText}<br><small class="text-muted">คำนำหน้า: ${escapeHtml(c.certPrefix) || '-'} | เริ่มที่: ${c.certStartNo || 1}</small></td>
+            <td><button class="btn btn-sm btn-primary w-100" onclick='openCertModal("${c.id}", "${c.certBgId}", "${escapeJsStr(c.certPrefix)}", "${c.certStartNo}", \`${c.certConfig}\`)'>🎨 ออกแบบเกียรติบัตร</button></td>
+          </tr>`;
+        });
+      }).getAdminDashboardData(localStorage.getItem('mkz2_email'));
+    }
+
+    function handleImagePreview(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (file.size > 3145728) { Swal.fire('ขนาดไฟล์ใหญ่เกินไป', 'กรุณาอัปโหลดรูปภาพขนาดไม่เกิน 3MB', 'warning'); event.target.value = ""; return; }
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const dataUrl = e.target.result;
+        const img = document.getElementById('certPreviewImg');
+        const placeholder = document.getElementById('previewPlaceholder');
+        img.src = dataUrl; img.classList.remove('hidden'); placeholder.classList.add('hidden');
+        uploadedBgBase64 = dataUrl.split(',')[1]; uploadedBgMimeType = file.type; uploadedBgName = file.name; isNewUpload = true;
+      }
+      reader.readAsDataURL(file);
+    }
+
+    function resetDefaultConfig() {
+      currentConfig = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+      applyConfigToPreview();
+      if(activeElId) {
+        selectElement(activeElId, document.getElementById('editLabel').innerText.replace('✏️ กำลังแก้ไข: ', ''));
+      }
+    }
+
+    function openCertModal(id, bgId, prefix, startNo, confStr) {
+      document.getElementById('certCourseId').value = id;
+      document.getElementById('certPrefix').value = prefix;
+      document.getElementById('certStartNo').value = startNo;
+      document.getElementById('certBgFile').value = "";
+      isNewUpload = false; uploadedBgBase64 = null;
+      
+      const img = document.getElementById('certPreviewImg');
+      const placeholder = document.getElementById('previewPlaceholder');
+      if (bgId && bgId !== "undefined" && bgId !== "") {
+        img.src = "https://drive.google.com/uc?id=" + bgId;
+        img.classList.remove('hidden'); placeholder.classList.add('hidden');
+      } else {
+        img.src = ""; img.classList.add('hidden'); placeholder.classList.remove('hidden');
+      }
+
+      try { 
+        currentConfig = JSON.parse(confStr); 
+        if(Object.keys(currentConfig).length === 0) currentConfig = JSON.parse(JSON.stringify(DEFAULT_CONFIG)); 
+        if(!currentConfig.qrCode) { currentConfig.qrCode = JSON.parse(JSON.stringify(DEFAULT_CONFIG.qrCode)); }
+      } catch(e) { 
+        currentConfig = JSON.parse(JSON.stringify(DEFAULT_CONFIG)); 
+      }
+
+      document.getElementById('editorControls').classList.add('hidden');
+      document.querySelectorAll('.preview-el').forEach(el => el.classList.remove('active-el'));
+      activeElId = null;
+
+      applyConfigToPreview();
+      setTimeout(applyFontScaling, 200);
+      new bootstrap.Modal(document.getElementById('certSettingsModal')).show();
+    }
+
+    function selectElement(id, labelName) {
+      activeElId = id;
+      document.getElementById('editorControls').classList.remove('hidden');
+      document.getElementById('editLabel').innerText = `✏️ กำลังแก้ไข: ${labelName}`;
+      document.getElementById('editY').value = currentConfig[id].y;
+      document.getElementById('editX').value = currentConfig[id].x;
+      document.getElementById('editSize').value = currentConfig[id].size;
+      
+      if(id === 'qrCode') {
+        document.getElementById('editColor').disabled = true;
+        document.getElementById('xHint').innerText = "(0 = ชิดซ้าย)";
+        document.getElementById('sizeLabel').innerText = "ความกว้าง QR (%)";
+      } else if(id === 'certNo') {
+        document.getElementById('editColor').disabled = false;
+        document.getElementById('editColor').value = currentConfig[id].color || '#000000';
+        document.getElementById('xHint').innerText = "(0 = ชิดซ้าย)";
+        document.getElementById('sizeLabel').innerText = "ขนาดฟอนต์";
+      } else {
+        document.getElementById('editColor').disabled = false;
+        document.getElementById('editColor').value = currentConfig[id].color || '#000000';
+        document.getElementById('xHint').innerText = "(0 = กึ่งกลางเป๊ะ)";
+        document.getElementById('sizeLabel').innerText = "ขนาดฟอนต์";
+      }
+
+      document.querySelectorAll('.preview-el').forEach(el => el.classList.remove('active-el'));
+      document.getElementById('el_' + id).classList.add('active-el');
+    }
+
+    function updateActiveElement() {
+      if(!activeElId) return;
+      currentConfig[activeElId].y = document.getElementById('editY').value;
+      currentConfig[activeElId].x = document.getElementById('editX').value;
+      currentConfig[activeElId].size = document.getElementById('editSize').value;
+      if(activeElId !== 'qrCode') {
+        currentConfig[activeElId].color = document.getElementById('editColor').value;
+      }
+      applyConfigToPreview();
+    }
+
+    function applyConfigToPreview() {
+      Object.keys(currentConfig).forEach(key => {
+        const el = document.getElementById('el_' + key);
+        if(el) {
+          el.style.top = currentConfig[key].y + '%';
+          
+          if (key === 'certNo') {
+            el.style.width = '100%';
+            el.style.textAlign = 'left';
+            el.style.left = currentConfig[key].x + '%';
+          } else if (key === 'qrCode') {
+            el.style.width = currentConfig[key].size + '%';
+            el.style.left = currentConfig[key].x + '%';
+          } else {
+            // 💡 บังคับให้ความกว้าง 100% ถ้าตั้งแกน X เป็น 0 ข้อความจะอยู่กึ่งกลางเป๊ะๆ 100% แบบไม่มีเพี้ยน
+            el.style.width = '100%';
+            el.style.textAlign = 'center';
+            el.style.left = currentConfig[key].x + '%';
+            if (key === 'row1') el.style.fontWeight = 'bold'; 
+          }
+          
+          if(key !== 'qrCode') {
+            el.style.color = currentConfig[key].color;
+          }
+        }
+      });
+      applyFontScaling();
+    }
+
+    function applyFontScaling() {
+      const box = document.getElementById('certPreviewContainer');
+      if(!box || box.offsetWidth === 0) return;
+      const scaleFactor = box.offsetWidth / 841.89; 
+      Object.keys(currentConfig).forEach(key => {
+        if(key !== 'qrCode') {
+          const el = document.getElementById('el_' + key);
+          if(el) el.style.fontSize = (currentConfig[key].size * scaleFactor) + 'px';
+        }
+      });
+    }
+
+    function submitCertSettings(e) {
+      e.preventDefault(); 
+      const btn = document.getElementById('saveCertBtn'); btn.disabled = true; btn.innerHTML = 'กำลังอัปโหลดและบันทึก...';
+      const payload = { courseId: document.getElementById('certCourseId').value, prefix: document.getElementById('certPrefix').value, startNo: document.getElementById('certStartNo').value, configStr: JSON.stringify(currentConfig), isNewUpload: isNewUpload, bgBase64: uploadedBgBase64, bgMimeType: uploadedBgMimeType, bgName: uploadedBgName };
+      google.script.run
+        .withSuccessHandler(res => {
+          btn.disabled = false; btn.innerHTML = '💾 บันทึกการออกแบบ';
+          if(res.success) { bootstrap.Modal.getInstance(document.getElementById('certSettingsModal')).hide(); loadCertSettings(); Swal.fire('สำเร็จ', res.message, 'success'); } 
+          else { Swal.fire('ข้อผิดพลาด', res.message, 'error'); }
+        })
+        .withFailureHandler(err => { btn.disabled = false; btn.innerHTML = '💾 บันทึกการออกแบบ'; Swal.fire('ข้อผิดพลาดของระบบ', err.message, 'error'); })
+        .updateCertSettings(payload, localStorage.getItem('mkz2_email'));
+    }
+  </script>
+
+</body>
+</html>
